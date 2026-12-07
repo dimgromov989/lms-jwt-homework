@@ -1,7 +1,8 @@
 Name                                          Stmts   Miss  Cover   Missing
 ---------------------------------------------------------------------------
-config\__init__.py                                0      0   100%
-config\settings.py                               23      0   100%
+config\__init__.py                                2      0   100%
+config\celery.py                                  6      0   100%
+config\settings.py                               45      0   100%
 config\urls.py                                   12      0   100%
 lms\__init__.py                                   0      0   100%
 lms\admin.py                                      6      0   100%
@@ -9,14 +10,16 @@ lms\migrations\0001_initial.py                   11      0   100%
 lms\migrations\0002_subscription.py               6      0   100%
 lms\migrations\0003_lesson_video_url.py           4      0   100%
 lms\migrations\0004_course_price_payment.py       9      0   100%
+lms\migrations\0005_course_updated_at.py          5      0   100%
 lms\migrations\__init__.py                        0      0   100%
-lms\models.py                                    55      2    96%   32, 46
+lms\models.py                                    56      2    96%   33, 47
 lms\paginators.py                                 5      0   100%
 lms\permissions.py                               16      0   100%
 lms\schema.py                                    27      0   100%
 lms\serializers.py                               79      6    92%   42-43, 50-51, 60-61
 lms\services.py                                  40      0   100%
+lms\tasks.py                                     20      0   100%
 lms\validators.py                                18      0   100%
-lms\views.py                                    125      3    98%   80, 97, 135
+lms\views.py                                    149      3    98%   83, 110, 161
 ---------------------------------------------------------------------------
-TOTAL                                           436     11    97%
+TOTAL                                           516     11    98%

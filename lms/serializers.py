@@ -66,8 +66,8 @@ class CourseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Course
-        fields = ("id", "title", "description", "price", "owner", "is_subscribed")
-        read_only_fields = ("owner",)
+        fields = ("id", "title", "description", "price", "owner", "is_subscribed", "updated_at")
+        read_only_fields = ("owner", "updated_at")
         extra_kwargs = {
             "title": {"validators": [validate_youtube_links]},
             "description": {"validators": [validate_youtube_links]},

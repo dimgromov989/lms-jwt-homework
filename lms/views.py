@@ -1,10 +1,12 @@
 import uuid
+from datetime import timedelta
 
 import stripe
 from django.conf import settings
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from django.db.models import Exists, OuterRef
+from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.generics import get_object_or_404
@@ -20,6 +22,7 @@ from .serializers import (
     PublicProfileSerializer, UserSerializer,
 )
 from .schema import course_schema, lesson_schema, payment_schema, subscription_schema, user_schema
+from .tasks import notify_course_updated
 
 
 class ActionPermissionsMixin:
@@ -92,6 +95,16 @@ class CourseViewSet(OwnedViewSet):
     serializer_class = CourseSerializer
     action_permissions = {**OwnedViewSet.action_permissions, "subscription": (IsAuthenticated,)}
 
+    @transaction.atomic
+    def perform_update(self, serializer):
+        course = Course.objects.select_for_update().get(pk=serializer.instance.pk)
+        should_notify = timezone.now() - course.updated_at >= timedelta(hours=4)
+        course.is_subscribed = serializer.instance.is_subscribed
+        serializer.instance = course
+        serializer.save()
+        if should_notify:
+            notify_course_updated.delay_on_commit(course.pk)
+
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Course.objects.none()
@@ -121,6 +134,19 @@ class CourseViewSet(OwnedViewSet):
 class LessonViewSet(OwnedViewSet):
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        course_ids = {serializer.instance.course_id}
+        if "course" in serializer.validated_data:
+            course_ids.add(serializer.validated_data["course"].pk)
+        courses = list(Course.objects.select_for_update().filter(pk__in=course_ids).order_by("pk"))
+        serializer.save()
+        for course in courses:
+            should_notify = timezone.now() - course.updated_at >= timedelta(hours=4)
+            course.save(update_fields=["updated_at"])
+            if should_notify:
+                notify_course_updated.delay_on_commit(course.pk)
 
 
 @payment_schema
