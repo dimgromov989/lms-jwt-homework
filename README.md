@@ -1,5 +1,70 @@
 # LMS API: JWT и права доступа
 
+## Запуск всего проекта через Docker Compose
+
+Нужны Docker Engine и Docker Compose v2 или новее с поддержкой Linux-контейнеров.
+Выполняйте команды из каталога, где находятся `manage.py` и `docker-compose.yml`.
+Для первого запуска скопируйте `.env.docker.example` в `.env` и задайте свои
+`DJANGO_SECRET_KEY` и `POSTGRES_PASSWORD`. Если `.env` уже существует, перенесите
+в него настройки из примера, сохранив свои ключи Stripe и параметры почты.
+
+```powershell
+Copy-Item .env.docker.example .env
+docker compose up --build -d
+```
+
+Compose запускает PostgreSQL, Redis, применение миграций, Django, Celery worker
+и Celery Beat. Приложение и задачи ждут готовности базы и Redis и успешного
+завершения миграций. Для учебного запуска Django использует `runserver --noreload`.
+
+Откройте [Swagger UI](http://localhost:8000/api/docs/),
+[ReDoc](http://localhost:8000/api/redoc/) или [админку](http://localhost:8000/admin/).
+Для администратора и группы модераторов выполните следующие команды.
+
+```powershell
+docker compose exec web python manage.py loaddata moderators
+docker compose exec web python manage.py createsuperuser
+docker compose ps -a
+docker compose logs -f web worker beat
+```
+
+Внешний доступ к Django ограничен адресом `127.0.0.1` и портом `WEB_PORT`
+(по умолчанию 8000). PostgreSQL и Redis доступны внутри сети Compose через
+`expose` по адресам `db:5432` и `redis:6379`.
+Worker, Beat и миграции используют эту же сеть.
+Настройки Django и Celery передаются через `env_file: .env`, параметры
+PostgreSQL Compose берёт из этого же файла.
+
+Данные базы, Redis с AOF и расписание Beat сохраняются в отдельных именованных
+volumes `postgres_data`, `redis_data` и `beat_data`. Команда остановки сохраняет их.
+
+```powershell
+docker compose down
+```
+
+Для повторного запуска используйте `docker compose up -d`.
+Для запуска после изменений кода используйте `docker compose up --build -d`.
+Команда `docker compose down -v` удаляет volumes вместе с данными.
+Масштабировать Beat для одного расписания до нескольких процессов не следует.
+
+Письма по умолчанию выводятся в логи worker. Для SMTP и Stripe заполните
+переменные из `.env.docker.example`. При смене `WEB_PORT` также измените порт
+в `STRIPE_SUCCESS_URL` и `STRIPE_CANCEL_URL`.
+В контейнерах `localhost` обозначает сам контейнер, поэтому адреса базы и Redis
+в примере используют имена сервисов.
+
+Проверка конфигурации и приложения.
+
+```powershell
+docker compose config --quiet
+docker compose exec web python manage.py check
+docker compose exec web python manage.py test
+```
+
+Тесты Django создают отдельную тестовую базу в PostgreSQL. Для обычного локального
+запуска без контейнеров используйте `.env.example`. При отсутствии
+`DATABASE_ENGINE=postgresql` проект использует SQLite.
+
 ## Celery, Redis и периодические задачи
 
 Настройки читаются из `.env` в корне проекта через python-dotenv.
