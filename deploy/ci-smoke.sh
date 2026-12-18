@@ -28,9 +28,14 @@ curl --fail http://127.0.0.1:8080/api/docs/ > /dev/null
 curl --fail http://127.0.0.1:8080/static/admin/css/base.css > /dev/null
 "${compose[@]}" exec -T worker celery -A config inspect ping --timeout=10
 # Simulate process failure. Docker restart policy must recover the web process.
-"${compose[@]}" exec -T web python -c 'import os, signal; os.kill(int(open("/tmp/gunicorn.pid").read()), signal.SIGKILL)'
+web_container=$("${compose[@]}" ps -q web)
+initial_restarts=$(docker inspect --format '{{.RestartCount}}' "$web_container")
+"${compose[@]}" exec -T web python -c 'import os, signal; os.kill(int(open("/tmp/gunicorn.pid").read()), signal.SIGKILL)' || true
 for ((attempt=0; attempt<30; attempt++)); do
-  if curl --fail --silent http://127.0.0.1:8080/health/; then exit 0; fi
+  restarts=$(docker inspect --format '{{.RestartCount}}' "$web_container")
+  if (( restarts > initial_restarts )) && curl --fail --silent http://127.0.0.1:8080/health/; then
+    exit 0
+  fi
   sleep 2
 done
 exit 1
