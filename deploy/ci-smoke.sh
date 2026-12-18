@@ -9,6 +9,8 @@ POSTGRES_PASSWORD=ci-only-password
 DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
 ENV
 compose=(docker compose --env-file .env -f compose.production.yml)
+# Called by the EXIT trap below.
+# shellcheck disable=SC2329
 cleanup() {
   result=$?
   if (( result != 0 )); then "${compose[@]}" logs --tail=80; fi

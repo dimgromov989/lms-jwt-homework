@@ -2,8 +2,10 @@ Name                                          Stmts   Miss  Cover   Missing
 ---------------------------------------------------------------------------
 config\__init__.py                                2      0   100%
 config\celery.py                                  6      0   100%
-config\settings.py                               45      0   100%
-config\urls.py                                   12      0   100%
+config\health.py                                 12      0   100%
+config\settings.py                               59      2    97%   14, 41
+config\urls.py                                   13      0   100%
+config\wsgi.py                                    4      4     0%   1-6
 lms\__init__.py                                   0      0   100%
 lms\admin.py                                      6      0   100%
 lms\migrations\0001_initial.py                   11      0   100%
@@ -22,4 +24,4 @@ lms\tasks.py                                     20      0   100%
 lms\validators.py                                18      0   100%
 lms\views.py                                    149      3    98%   83, 110, 161
 ---------------------------------------------------------------------------
-TOTAL                                           516     11    98%
+TOTAL                                           547     17    97%

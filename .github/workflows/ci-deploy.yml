@@ -65,7 +65,7 @@ jobs:
       - run: ruff check .
       - name: Check shell scripts
         run: |
-          bash -n deploy/*.sh
+          for script in deploy/*.sh; do bash -n "$script"; done
           shellcheck deploy/*.sh
 
   build:

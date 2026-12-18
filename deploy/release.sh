@@ -17,6 +17,8 @@ compose=(docker compose --project-name lms-production --env-file .env -f compose
 gzip -dc image.tar.gz | docker image load
 "${compose[@]}" up -d --wait --wait-timeout 180 db redis
 # Keep a pre-migration backup. Never reverse migrations automatically.
+# Expand database credentials inside the container, not on the host.
+# shellcheck disable=SC2016
 "${compose[@]}" exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
   | gzip > "$root/backup-before-$sha.sql.gz"
 "${compose[@]}" run --rm migrate
