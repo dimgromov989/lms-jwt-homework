@@ -5,6 +5,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 
 from lms.views import CourseViewSet, LessonViewSet, PaymentViewSet, UserViewSet
 from lms.schema import LoginView, RefreshView
+from config.health import health
 
 router = DefaultRouter()
 router.register("users", UserViewSet)
@@ -13,6 +14,7 @@ router.register("lessons", LessonViewSet)
 router.register("payments", PaymentViewSet)
 
 urlpatterns = [
+    path("health/", health, name="health"),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
