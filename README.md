@@ -1,5 +1,17 @@
 # LMS API: JWT и права доступа
 
+## Развёртывание и GitHub Actions
+
+Инструкции по подготовке Ubuntu-сервера, SSH, firewall, Secrets и запуску
+находятся в [deploy/README.md](deploy/README.md).
+Workflow `.github/workflows/ci-deploy.yml` выполняет тесты → линт → сборку
+и проверку контейнеров → деплой. В PR деплой пропускается, в `main` включён.
+Серверный стек использует Gunicorn и Nginx, PostgreSQL, Redis, worker и Beat.
+Шаблон серверных настроек находится в `.env.template`.
+`GET /health/` возвращает 200 при доступной базе и 503 при её отказе.
+Состояние реального сервера определяется результатом job `deploy`, а не
+наличием конфигурации в репозитории.
+
 ## Запуск всего проекта через Docker Compose
 
 Нужны Docker Engine и Docker Compose v2 или новее с поддержкой Linux-контейнеров.

@@ -1,0 +1,137 @@
+name: Test, lint, build and deploy
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: lms
+          POSTGRES_USER: lms
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lms -d lms"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DJANGO_DEBUG: "1"
+      DATABASE_ENGINE: postgresql
+      POSTGRES_DB: lms
+      POSTGRES_USER: lms
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: localhost
+      CELERY_BROKER_URL: redis://localhost:6379/0
+      CELERY_RESULT_BACKEND: redis://localhost:6379/1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python -m coverage run --source=lms,config manage.py test
+      - run: python -m coverage report --omit='*/test*.py'
+      - run: python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yml
+
+  lint:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install 'ruff>=0.14,<1'
+      - run: ruff check .
+      - name: Check shell scripts
+        run: |
+          bash -n deploy/*.sh
+          shellcheck deploy/*.sh
+
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tested commit
+        run: docker build --tag "lms-app:$GITHUB_SHA" .
+      - name: Exercise Gunicorn, Nginx, database, Celery and restart policy
+        run: bash deploy/ci-smoke.sh
+      - name: Export the tested image
+        run: docker save "lms-app:$GITHUB_SHA" | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lms-image
+          path: image.tar.gz
+          retention-days: 2
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: lms-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      DEPLOY_ENV: ${{ secrets.DEPLOY_ENV }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lms-image
+      - name: Transfer the tested image and deploy over verified SSH
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          : "${DEPLOY_HOST:?Missing DEPLOY_HOST}"
+          : "${DEPLOY_USER:?Missing DEPLOY_USER}"
+          : "${DEPLOY_SSH_KEY:?Missing DEPLOY_SSH_KEY}"
+          : "${DEPLOY_KNOWN_HOSTS:?Missing DEPLOY_KNOWN_HOSTS}"
+          : "${DEPLOY_ENV:?Missing DEPLOY_ENV}"
+          port=${DEPLOY_PORT:-22}
+          [[ $DEPLOY_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ $DEPLOY_USER =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ $port =~ ^[0-9]+$ ]]
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$DEPLOY_ENV" > .env
+          options=(-i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          release="/srv/lms/releases/$GITHUB_SHA"
+          ssh "${options[@]}" -p "$port" "$target" "umask 077; mkdir -p '$release/deploy'"
+          scp "${options[@]}" -P "$port" image.tar.gz compose.production.yml .env "$target:$release/"
+          scp "${options[@]}" -P "$port" deploy/nginx.conf deploy/release.sh "$target:$release/deploy/"
+          ssh "${options[@]}" -p "$port" "$target" "bash '$release/deploy/release.sh' '$GITHUB_SHA'"
+      - name: Remove runner credentials
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts .env

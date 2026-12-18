@@ -7,3 +7,4 @@ celery[redis]>=5.6,<6
 python-dotenv>=1.1,<2
 python-dateutil>=2.9,<3
 psycopg[binary]>=3.2,<4
+gunicorn>=23,<24

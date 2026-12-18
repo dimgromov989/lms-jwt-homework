@@ -17,3 +17,10 @@ htmlcov
 celerybeat-schedule*
 celerybeat.pid
 *.tmp
+staticfiles
+.ruff_cache
+image.tar.gz
+*.pem
+*.key
+deploy/README.md
+.github

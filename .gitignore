@@ -4,6 +4,14 @@
 .env.*
 !.env.example
 !.env.docker.example
+!.env.template
+venv/
+*.pem
+*.key
+*.tmp
+staticfiles/
+.ruff_cache/
+image.tar.gz
 __pycache__/
 *.py[cod]
 *.sqlite3
